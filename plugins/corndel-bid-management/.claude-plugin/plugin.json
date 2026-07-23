@@ -1,0 +1,18 @@
+{
+  "name": "corndel-bid-management",
+  "version": "1.0.0",
+  "description": "End-to-end AI bid management toolkit for Corndel: RFP intelligence, bid/no-bid, win themes, compliance, drafting, colour team review, scoring, and post-bid presentation skills.",
+  "author": {
+    "name": "Harry",
+    "email": ""
+  },
+  "homepage": "",
+  "license": "UNLICENSED",
+  "keywords": [
+    "bid-management",
+    "tender",
+    "rfp",
+    "procurement",
+    "corndel"
+  ]
+}

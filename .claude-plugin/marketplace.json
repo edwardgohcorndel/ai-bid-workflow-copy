@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "corndel-bid-skills",
+  "version": "1.0.0",
+  "description": "Corndel's private marketplace of bid management plugins for Claude Code / Cowork.",
+  "owner": {
+    "name": "Corndel",
+    "email": ""
+  },
+  "plugins": [
+    {
+      "name": "corndel-bid-management",
+      "description": "End-to-end AI bid management toolkit: RFP intelligence, bid/no-bid, win themes, compliance, drafting, colour team review, scoring, and post-bid presentation.",
+      "source": "./plugins/corndel-bid-management",
+      "category": "productivity"
+    }
+  ]
+}
