@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "description": "Corndel's private marketplace of bid management plugins for Claude Code / Cowork.",
   "owner": {
-    "name": "Corndel",
-    "email": ""
+    "name": "Corndel Ltd",
+    "email": "harry.hopla@corndel.com"
   },
   "plugins": [
     {
