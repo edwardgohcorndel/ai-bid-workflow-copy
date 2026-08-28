@@ -1,6 +1,6 @@
 ---
-name: tender-first-draft
-description: "Generate a first-draft tender response to a specific question or lot from an RFP/ITT document. Use this skill whenever the user wants to write, draft, or respond to a tender question, bid section, or procurement requirement, including when they just say \"help me answer this question\" and there's an RFP or tender context present. The skill retrieves verbatim content chunks from the Tender Response Library or previous bids to ground every claim in real evidence, mirrors the house style, applies Shipley/APMP best practices, and incorporates win themes and discriminators. Always produces a downloadable .docx file. Trigger on phrases like: \"draft a response\", \"write this section\", \"answer this tender question\", \"help me respond to this ITT\", \"first draft for question X\", or any time a tender question and example content are both present. Do not hallucinate."
+name: "tender-first-draft"
+description: "Generate a first-draft tender response to a specific question or lot from an RFP/ITT document. Use this skill whenever the user wants to write, draft, or respond to a tender question, bid section, or procurement requirement, including when they just say \"help me answer this question\" and there's an RFP or tender context present. The skill retrieves verbatim content chunks from Corndel's Tender Response Library and the Successful Tender Responses folder on SharePoint to ground every claim in real evidence, mirrors the house style, applies Shipley/APMP best practices, and incorporates win themes and discriminators. Always produces a downloadable .docx file. Trigger on phrases like: \"draft a response\", \"write this section\", \"answer this tender question\", \"help me respond to this ITT\", \"first draft for question X\", or any time a tender question and example content are both present. Do not hallucinate."
 ---
 
 # Tender First-Draft Generation Skill
@@ -9,272 +9,318 @@ Generates a bid-ready first draft for a specific tender question or lot response
 Output is always a downloadable Word (.docx) file.
 
 **Core principle: every factual claim in the draft must be traceable to a retrieved chunk of
-real content from the Tender Response Library or a previous bid response. If no real content
-exists to support a claim, insert a `[PLACEHOLDER: description]` rather than inventing facts.**
+real content from the Tender Response Library or a previous Corndel bid response. If no real
+content exists to support a claim, insert a `[PLACEHOLDER: description]` rather than inventing
+facts.**
+
+---
+
+## Canonical content sources (SharePoint)
+
+These two locations are the authoritative sources. Access them with the **Microsoft 365
+connector** (`sharepoint_search`, `sharepoint_folder_search`, then `read_resource` on the
+returned URI). Do not rely on local snapshot files — they go stale and their paths change
+between sessions.
+
+### 1. Tender Response Library — approved boilerplate and reusable content
+
+**Link:**
+`https://corndel.sharepoint.com/:w:/r/Marketing%20and%20Sales/_layouts/15/Doc.aspx?sourcedoc=%7BA529D225-6194-4BFF-BCD0-D3531A86E836%7D&file=Tender%20Response%20Library.docx&nav=eyJjIjoxOTg4MDk4NzQ4fQ&action=default&mobileredirect=true`
+
+**Resolved path:**
+`Marketing and Sales > Shared Documents > 05. Tenders > 05. Tender Response Library > Tender Response Library.docx`
+
+**How to retrieve it:**
+```
+sharepoint_search(query="Tender Response Library", fileType="docx")
+```
+Take the result whose `webUrl` contains `05. Tenders/05. Tender Response Library/` — that is the
+canonical master. Then `read_resource` on its `uri`.
+
+**Beware of decoys.** Searching this title returns many stale copies: snapshots inside individual
+bid folders (`NHS Tenders/...`, `Ministry of Defence/...`), and personal OneDrive copies under
+`corndel-my.sharepoint.com/personal/...`. Never draft from these. Always confirm the
+`05. Tender Response Library` path and check `lastModifiedDateTime` is recent.
+
+**Known structure of the library** — use these headings to target retrieval:
+- Common bid questions
+- Executive summary / company overview; Proposed solution; Awards
+- Curriculum content by standard — Leadership and Management, Data, AI
+- Added value and innovation; value-added services; use of technology
+
+### 2. Successful tender responses — confirmed wins, the style benchmark
+
+**Link:**
+`https://corndel.sharepoint.com/Marketing%20and%20Sales/Shared%20Documents/Forms/AllItems.aspx?id=%2FMarketing%20and%20Sales%2FShared%20Documents%2F05%2E%20Tenders%2F11%2E%20Successful%20tender%20responses&viewid=b311671f%2D62cf%2D490c%2Dbf2c%2De30a3e389590`
+
+**Resolved path:**
+`Marketing and Sales > Shared Documents > 05. Tenders > 11. Successful tender responses`
+
+**How to retrieve it:**
+```
+sharepoint_folder_search(name="Successful tender responses")
+```
+Then `read_resource` on the folder `uri` to list contents. The folder contains a
+**`Markdown versions`** subfolder holding `Successful tender responses in markdown.zip` — prefer
+the markdown versions for retrieval where available, as they parse cleanly and are faster to
+search than .docx.
+
+**Everything in this folder is a confirmed win.** These documents — and only these — set the
+style fingerprint in Step 1a.
+
+### 3. Wider tender archive (context, not style benchmark)
+
+`Marketing and Sales > Shared Documents > 05. Tenders` also holds per-client folders including
+an `NHS Tenders` subfolder. Useful for sector-specific precedent, but outcomes are mixed —
+treat as content source only, never as the style benchmark. Search by client or subject:
+```
+sharepoint_search(query="<client name> <subject>", fileType="docx")
+```
 
 ---
 
 ## Before you write anything: read the DOCX skill
 
-**Mandatory first step:** Read `/mnt/skills/public/docx/SKILL.md` before generating any file.
+**Mandatory first step:** Read the `docx` skill's SKILL.md before generating any file.
 It contains the exact Python/library approach required for .docx creation in this environment.
 
 ---
 
 ## Inputs required
 
-The user must supply all of the following. If anything is missing, ask before proceeding.
-
 | Input | How it's provided |
 |---|---|
 | **RFP / ITT document** | Uploaded file or pasted text |
 | **Target question(s)** | Identified by the user (e.g. "Question 3.2", "Lot 1 - Social Value") |
-| **Tender Response Library / past bids** | Via file connector (Google Drive / SharePoint) or user-uploaded files -- **mandatory** |
+| **Tender Response Library and past wins** | Retrieved from SharePoint per the section above — **mandatory**. Only ask the user to upload if the connector is unavailable. |
 | **Word / page limit** | Stated in the RFP, or confirmed by the user |
-| **Win themes** | Optional but strongly encouraged -- ask if not provided |
+| **Win themes** | Optional but strongly encouraged — ask if not provided |
+
+Do not ask the user for the library location. It is defined above. Retrieve it yourself.
 
 ---
 
-## STEP 0 -- Mandatory retrieval (do this before any drafting)
+## STEP 0 — Mandatory retrieval (do this before any drafting)
 
-This step is non-negotiable. Do not write a single sentence of the draft until you have
-retrieved real content chunks. AI-generated text without grounding in real source material
-produces fluent but factually hollow responses that fail evaluators.
+Non-negotiable. Do not write a single sentence of the draft until you have retrieved real
+content chunks. Ungrounded AI text produces fluent but factually hollow responses that fail
+evaluators — and where the response document becomes a contract schedule, invented content
+becomes a contractual obligation.
 
 ### 0a. Identify what to retrieve
 
-From the target question, extract the 3-5 key topics the response must address. Examples:
-- "Social value" question: retrieve past social value responses, community impact data,
-  named charity partnerships, apprenticeship numbers, local spend percentages
-- "Methodology" question: retrieve past methodology sections, named tools/systems,
-  process descriptions, team structure descriptions, delivery timelines
+From the target question, extract the 3–5 key topics the response must address. Examples:
+- Social value question: past social value responses, community impact data, named partnerships,
+  apprenticeship numbers, local spend percentages
+- Methodology question: past methodology sections, named tools and systems, process descriptions,
+  team structures, delivery timelines
+- Curriculum question: the library's "Curriculum content by standard" section for the relevant
+  family (Leadership and Management, Data, AI), plus any past bid covering the same standard
+  reference number
 
-### 0b. Retrieve from the Tender Response Library
+### 0b. Retrieve from SharePoint
 
-**Priority 1 — Read the local snapshot first (fastest, always try this first):**
+Work in this order:
 
-A weekly-refreshed local snapshot is kept at:
-`C:\Users\HarryHopla\AppData\Roaming\Claude\local-agent-mode-sessions\0333aa08-c819-4bf7-8a5d-32afd181c4e5\71d05db8-61cf-4403-99b0-e3aa11abd102\local_8c8808d0-1a35-4b97-a8aa-6d9baf2e52f3\outputs\tender-response-library-latest.md`
+1. **Successful tender responses folder first.** `sharepoint_folder_search(name="Successful
+   tender responses")`, read the folder, and prefer the `Markdown versions` subfolder. These are
+   confirmed wins — they carry the most weight for both content and style.
+2. **Tender Response Library second.** Retrieve the canonical master and pull the sections
+   matching your Step 0a topics.
+3. **Sector or client precedent third.** Search `05. Tenders` for close matches — same standard,
+   same sector, same buyer type. A response to a near-identical requirement is worth more than
+   generic boilerplate.
 
-Attempt to `Read` this file. If it exists and has content, use it as your primary TRL source —
-it is kept in sync with the live SharePoint version every Friday at 16:30.
+From each document, extract verbatim **content chunks** — specific paragraphs, sentences or data
+points directly relevant to the current question. Log each with its source filename, section
+reference, and win status.
 
-**Priority 2 — Also check the tender feedback snapshot:**
-
-Past evaluator feedback (wins, losses, scores, recurring themes) is compiled at:
-`C:\Users\HarryHopla\AppData\Roaming\Claude\local-agent-mode-sessions\0333aa08-c819-4bf7-8a5d-32afd181c4e5\71d05db8-61cf-4403-99b0-e3aa11abd102\local_8c8808d0-1a35-4b97-a8aa-6d9baf2e52f3\outputs\tender-feedback-latest.md`
-
-Read this file to identify recurring strengths and weaknesses relevant to the current question.
-For example, if drafting a Quality section, check whether past feedback flagged quality evidence
-as insufficient. Use this intelligence to steer emphasis and avoid known blind spots.
-
-**Priority 3 — Fall back to SharePoint only if local files are absent or empty:**
-
-If the local files above are not found, use the SharePoint connector:
-1. Search the library using topic keywords from Step 0a
-2. Retrieve the **full text** of 2-4 relevant past responses or boilerplate documents.
-   Where the library flags scoring or outcome (e.g. "won", "scored 5/5", "high-scoring"),
-   prioritise those documents -- they are the primary style reference for Step 1a.
-   If no scoring metadata is available, use recency as the next filter.
-3. From each retrieved document, extract verbatim **content chunks** -- specific paragraphs,
-   sentences, or data points that are directly relevant to the current question
-4. Log each chunk with its source filename, page/section reference, and win status if known
-   (e.g. "won -- [client name, year]" or "outcome unknown")
-
-**If neither local files nor a connector are available:**
+**If the connector is unavailable:**
 - Ask the user to paste or upload at least one relevant past response or approved content block
-- Make clear this is required to proceed: *"To avoid making up facts, I need real content from
-  your Tender Response Library before I can draft. Can you paste a past response on a similar
-  topic, or upload a document from your library?"*
-- If the user explicitly accepts that no library content is available, proceed -- but every
-  factual claim must be marked `[PLACEHOLDER: description]` rather than invented
+- Be explicit that this is required: *"To avoid making up facts, I need real content from the
+  Tender Response Library before I can draft. I can't reach SharePoint right now — can you paste
+  a past response on a similar topic, or upload a document from the library?"*
+- If the user accepts that no library content is available, proceed — but every factual claim
+  must be marked `[PLACEHOLDER: description]` rather than invented
 
 ### 0c. Build the Content Inventory
 
-Before drafting, produce a brief **Content Inventory** (in-chat, not in the .docx) showing
-the chunks you have retrieved and will draw on:
+Before drafting, produce a brief **Content Inventory** (in chat, not in the .docx):
 
 ```
 CONTENT INVENTORY
 ---------------------------------------------------------
-Source: [filename / document title]
-Section: [page or heading reference]
-Chunk: "[verbatim extract -- up to ~100 words]"
+Source: [filename / document title]  (win status: won / unknown)
+Location: [SharePoint path + section or heading reference]
+Chunk: "[verbatim extract — up to ~100 words]"
 Relevance: [which part of the response this supports]
 
-Source: [filename / document title]
-...
+Source: ...
 ---------------------------------------------------------
 Total chunks retrieved: [N]
-Gaps identified (no source content found): [list topics where placeholders will be needed]
+Confirmed-win sources: [N]
+Gaps identified (no source content found): [list topics needing placeholders]
 ```
 
-Ask the user: **"Here's what I've retrieved. Does this look like the right content to draw on,
-or should I search for anything else before I start drafting?"**
+Ask: **"Here's what I've retrieved. Does this look like the right content to draw on, or should
+I search for anything else before I start drafting?"**
 
 Wait for confirmation before proceeding.
 
 ---
 
-## Step 1 -- Analyse the inputs
+## Step 1 — Analyse the inputs
 
-### 1a. Style fingerprint (from winning responses)
+### 1a. Style fingerprint (from confirmed wins only)
 
-The style fingerprint must be built from the highest-scoring or confirmed-winning responses
-retrieved in Step 0b -- not from all retrieved content equally. Where win status is unknown,
-use the most recent responses as the fallback. Losing or unscored bids should not set the
-style benchmark.
+Build the fingerprint from documents in `11. Successful tender responses`. Where none is
+relevant, fall back to the most recent high-quality response and say so. Losing or unscored bids
+must not set the style benchmark.
 
-Read those winning/high-scoring documents and extract:
-- **Tone**: formal/semi-formal, first-person/third-person, active/passive voice ratio
-- **Sentence structure**: typical length, use of bullet lists vs prose, paragraph length.
-  Note specifically whether winning responses use short declarative sentences or longer
-  evidence-led sentences -- this is the pattern to replicate.
-- **Opening conventions**: how winning responses begin each section (statement of capability,
-  direct answer to the question, named example, data point -- note which is most common)
-- **Vocabulary register**: technical depth, acronym usage, sector-specific language
-- **Structural patterns**: how sections open and close, use of headers/subheadings
-- **Evidence style**: how data, case studies, and named individuals are cited in winning bids
-- **Approved terminology**: recurring formulations the organisation uses (e.g. how they
-  refer to themselves, standard commitment phrases) -- reuse these verbatim in the draft
+Extract:
+- **Tone**: formal/semi-formal, first/third person, active/passive ratio
+- **Sentence structure**: typical length, bullets vs prose, paragraph length. Note specifically
+  whether winning responses use short declarative sentences or longer evidence-led ones
+- **Opening conventions**: how winning responses begin each section — capability statement,
+  direct answer, named example, or data point. Note which dominates
+- **Vocabulary register**: technical depth, acronym usage, sector language
+- **Structural patterns**: how sections open and close, header and subheading use
+- **Evidence style**: how data, case studies and named individuals are cited
+- **Approved terminology**: recurring formulations Corndel uses about itself and its standard
+  commitment phrases — reuse these verbatim
 
-If no confirmed winning responses are available, note this explicitly and base the fingerprint
-on the most recent high-quality responses available. Flag this to the user if it affects
-confidence in the style match.
-
-Do **not** summarise this analysis to the user -- hold it internally and apply it in Step 3.
+Hold this internally. Do not summarise it to the user; apply it in Step 3.
 
 ### 1b. Question deconstruction (Shipley)
 
-For each target question, identify:
-- **Stated requirements**: what the evaluator explicitly asks for
-- **Unstated requirements**: compliance, risk management, cultural fit signals implied by the RFP
-- **Evaluation criteria / weightings**: extract from the RFP scoring section if present
-- **Hot buttons**: recurring themes or priorities the buyer has signalled across the RFP
+For each target question identify:
+- **Stated requirements** — what the evaluator explicitly asks for, including every named
+  sub-requirement in bullet lists ("your response should include, but not be limited to...")
+- **Unstated requirements** — compliance, risk management and cultural fit signals implied by
+  the RFP and any accompanying specification
+- **Evaluation criteria and weightings** — from the RFP scoring section
+- **Hot buttons** — recurring themes the buyer has signalled across the whole pack
+
+Read the specification, not just the response form. Most scoreable detail hides there.
 
 ### 1c. Win theme alignment
 
 If win themes were provided, map each to the question. If not, prompt once:
-> "Do you have any win themes or key messages you want incorporated into this response? (e.g.
-> 'lowest risk provider', 'best social value', 'most experienced team') -- if not, I'll infer
-> them from the RFP."
+> "Do you have win themes or key messages you want incorporated? If not, I'll infer them from
+> the RFP."
 
-If the user declines, infer 2-3 candidate themes from the RFP and state them briefly.
+If the user declines, infer 2–3 candidate themes and state them briefly.
 
 ---
 
-## Step 2 -- Draft structure plan
+## Step 2 — Draft structure plan
 
-Output a brief structure plan (3-8 bullet points) showing:
-- The sections / flow of the response
-- Where each win theme will appear
+Output a brief structure plan (3–8 bullets) showing:
+- The sections and flow of the response
+- Where each win theme appears
 - Which retrieved chunk supports each section (reference the Content Inventory)
-- Where `[PLACEHOLDER: description]` will be inserted (topics with no real content found)
+- Where `[PLACEHOLDER: description]` will be inserted
 
 Ask: **"Does this structure work, or would you like to adjust it before I write the draft?"**
 
-Wait for confirmation (or a "just go ahead") before proceeding to Step 3.
+Wait for confirmation (or a "just go ahead").
 
 ---
 
-## Step 3 -- Write the first draft
+## Step 3 — Write the first draft
 
 ### Retrieval-grounded writing rules
 
-These rules govern how retrieved chunks become draft prose:
+1. **Retrieved chunks are the factual skeleton.** Restructure and reword to fit the question and
+   style — do not copy wholesale — but every fact, figure, named example, commitment and metric
+   must come from a retrieved chunk or be marked as a placeholder.
 
-1. **Use retrieved chunks as the factual skeleton.** Restructure and reword them to fit the
-   question and style -- do not copy wholesale -- but every fact, figure, named example,
-   commitment, and metric must come from a retrieved chunk or be marked as a placeholder.
+2. **Never invent specifics.** Do not fabricate percentages, statistics, financial figures, named
+   individuals, roles, client names, project names, contract values, accreditations, awards,
+   dates, timelines or delivery commitments. If you don't have a real value, write
+   `[PLACEHOLDER: e.g. "insert apprenticeship completion rate — source: MI dashboard"]`.
 
-2. **Never invent specifics.** Do not fabricate:
-   - Percentages, statistics, or financial figures
-   - Named individuals, roles, or team members
-   - Client names, project names, or contract values
-   - Accreditations, certifications, or awards
-   - Dates, timelines, or delivery commitments
+3. **Cite sources inline (draft-internal).** After any paragraph drawing on a specific chunk,
+   add `{src: filename, section}`. Strip these before the final .docx.
 
-   If you don't have a real value from the retrieved content, write `[PLACEHOLDER: e.g. "insert
-   apprenticeship completion rate from HR data"]`
-
-3. **Cite your sources inline (draft-internal).** After any paragraph that draws on a specific
-   retrieved chunk, add a soft inline tag: `{src: filename, section}` -- this will be stripped
-   before the final .docx but helps the user verify provenance during review.
-
-4. **Placeholder discipline.** Every placeholder must:
-   - Be specific enough that someone knows exactly what data to find: correct: `[PLACEHOLDER: %
-     of contracts delivered on time -- source: PMO dashboard]` not `[PLACEHOLDER: add evidence]`
-   - Be visually distinct in the .docx (bold red text)
-   - Be counted and listed in the post-draft summary
+4. **Placeholder discipline.** Every placeholder must be specific enough that someone knows
+   exactly what to find — `[PLACEHOLDER: % of contracts delivered on time — source: PMO
+   dashboard]`, not `[PLACEHOLDER: add evidence]`. Render in bold red, and count them in the
+   post-draft summary.
 
 ### Shipley / APMP principles
 
-- **Lead with outcomes, not activities**: open with what the buyer gains from this approach, stated in concrete terms (cost, time, risk reduction) where the retrieved content supports it
-- **Ghost the competition**: reference evaluator hot buttons in ways that highlight where competitors fall short, without naming them
-- **Prove every claim**: assertion followed by evidence (from retrieved chunk) or placeholder -- never assertion alone
-- **Comply then differentiate**: answer the stated requirement first, then add the discriminator
-- **Use the buyer's language**: mirror RFP terminology; avoid substituting synonyms that introduce unfamiliar framing
+- **Lead with outcomes, not activities** — open with what the buyer gains, in concrete terms
+- **Ghost the competition** — address evaluator hot buttons in ways that highlight where rivals
+  fall short, without naming them
+- **Prove every claim** — assertion followed by evidence or placeholder, never assertion alone
+- **Comply then differentiate** — answer the stated requirement first, then add the discriminator
+- **Use the buyer's language** — mirror RFP terminology exactly; do not substitute synonyms
+- **Answer every named sub-requirement explicitly.** Where a question lists elements, structure
+  the answer so an evaluator can tick each one off. Do not bury them in prose.
+
+### Standalone answers
+
+Many ITTs prohibit cross-referencing between answers and warn that evaluators differ per
+question. Where that applies, each answer must be self-sufficient even where that means
+deliberate repetition across the submission. Check the instructions to bidders before drafting.
 
 ### Win themes
 
-- Reference agreed win themes across all major sections of the response, not only in the opening paragraph
-- Each major section should connect to at least one win theme via a specific claim or example, not a generic statement
-- Reword win theme language from section to section; repeated verbatim phrases flag as formulaic to evaluators
+- Reference agreed win themes across all major sections, not only the opening
+- Each major section should connect to a win theme via a specific claim or example
+- Reword theme language section to section; repeated verbatim phrases read as formulaic
 
 ### Style matching
 
-- Apply the style fingerprint from Step 1a to every section. The fingerprint was built from
-  winning or high-scoring responses -- the draft should be indistinguishable in register,
-  sentence pattern, and structural convention from those responses.
-- Match sentence length, paragraph length, and evidence citation style to the winning
-  responses identified in Step 0b, not to lower-scoring or outcome-unknown content.
-- Follow the first/third person choice, heading style, and bullet vs prose ratio from
-  the winning responses.
-- Where winning responses open sections with a data point or named example rather than
-  a capability statement, replicate that pattern -- it is a deliberate style choice, not
-  incidental.
+Apply the Step 1a fingerprint throughout. The draft should be indistinguishable in register,
+sentence pattern and structural convention from the confirmed wins. Match evidence citation
+style to the winning responses, not to outcome-unknown content. Where wins open sections with a
+data point or named example rather than a capability statement, replicate that — it is a
+deliberate choice, not incidental.
 
 ### Word count discipline
 
-- Target the word/page limit from the RFP
-- Priority order if space is tight: compliance first, win themes second, supporting evidence third, additional colour last
+Target the RFP limit. Note whether words inside diagrams and images count — many ITTs say they
+do. Priority order if space is tight: compliance first, win themes second, supporting evidence
+third, additional colour last.
 
 ---
 
-## Step 4 -- Produce the .docx file
+## Step 4 — Produce the .docx file
 
-After reading `/mnt/skills/public/docx/SKILL.md`:
+After reading the `docx` skill:
 
 - Create a well-formatted Word document containing the draft response
-- Include a header with the question number/title
-- Use Heading 2 for subheadings within the response
-- Mark all placeholders clearly in **bold red**: `[PLACEHOLDER: brief description]`
-- Strip the inline `{src: ...}` citation tags from the body text (they were for internal use only)
-- Save to `/mnt/user-data/outputs/tender-draft-[question-id].docx`
+- Header with the question number and title
+- Heading 2 for subheadings
+- All placeholders in **bold red**: `[PLACEHOLDER: brief description]`
+- Strip the inline `{src: ...}` tags from the body
+- Match any formatting the ITT mandates (font, size, line spacing)
+- Save as `tender-draft-[question-id].docx` in the outputs folder
 - Present the file with `present_files`
 
 ---
 
-## Step 5 -- Post-draft summary (in chat)
-
-After presenting the file, provide a brief in-chat summary:
+## Step 5 — Post-draft summary (in chat)
 
 ```
-**Draft complete -- [Question X.X]: [Question title]**
+**Draft complete — [Question X.X]: [Question title]**
 Word count: [X] / [limit]
+Named sub-requirements addressed: [N of N]
 Win themes covered: [list]
-Placeholders: [N] -- these must be filled with real data before submission
+Placeholders: [N] — must be filled with real data before submission
   -> [list each placeholder with its description]
-Library sources used: [filenames / document titles retrieved in Step 0]
-Style benchmark: [filenames of winning/high-scoring responses used for Step 1a fingerprint,
-  with win status noted -- e.g. "Q3 Social Value Response, NHS Coventry 2024 (won)"]
-Chunks used: [N] retrieved chunks incorporated into the draft
+Library sources used: [filenames with SharePoint locations]
+Style benchmark: [confirmed-win filenames used for the Step 1a fingerprint, e.g. "Q3 Social
+  Value Response, [Buyer] 2024 (won)"]
+Chunks used: [N]
 Invented facts: NONE (if any facts were inferred rather than retrieved, list them here)
-Key assumptions made: [list any inferences about tone, structure, or content]
+Key assumptions made: [list]
 ```
 
-Then ask: *"Would you like to adjust the structure, tone, or emphasis -- or move on to the
-next question?"*
+Then ask: *"Would you like to adjust the structure, tone or emphasis — or move on to the next
+question?"*
 
 ---
 
@@ -282,11 +328,16 @@ next question?"*
 
 | Situation | Handling |
 |---|---|
-| User has no Tender Response Library at all | Draft with 100% placeholders for all factual claims; explain that every `[PLACEHOLDER]` represents a risk the user must resolve before submission |
-| Library content is from a different sector | Flag the mismatch; use the chunks for style and structure but treat all sector-specific facts as placeholders needing replacement |
-| No winning or high-scoring responses in the library | Note this in the post-draft summary under Style benchmark; base the fingerprint on the most recent available responses and flag that the style has not been validated against confirmed wins |
-| Multiple questions requested at once | Complete Step 0 retrieval for all questions first, then draft one at a time |
-| RFP word limit not found | Ask the user to confirm before drafting |
-| Retrieved content contradicts itself (e.g. two different headcount figures) | Surface the conflict to the user and use a placeholder until they confirm the correct figure |
-| User wants to iterate on the draft | Treat feedback as a revision instruction; re-apply retrieval rules; regenerate the .docx |
-| User explicitly says "just write something, don't use placeholders" | Acknowledge the risk clearly, then proceed -- but flag in the summary that the response contains unverified claims |
+| Microsoft 365 connector unavailable | Say so plainly, ask for uploads, and do not silently substitute invented content. If the user proceeds without content, every factual claim becomes a placeholder. |
+| Search returns multiple copies of the Tender Response Library | Use only the copy at `05. Tenders > 05. Tender Response Library`. Ignore per-bid snapshots and personal OneDrive copies. Check the modified date. |
+| Library content is from a different sector | Flag the mismatch. Use chunks for style and structure but treat all sector-specific facts as placeholders. |
+| No confirmed win covers this topic | Note it in the post-draft summary under Style benchmark; base the fingerprint on the most recent available response and flag that the style is unvalidated. |
+| Multiple questions requested at once | Complete Step 0 retrieval for all questions first, then draft one at a time. Never draft several simultaneously. |
+| RFP word limit not found | Ask the user to confirm before drafting. |
+| Retrieved content contradicts itself (e.g. two different headcount figures) | Surface the conflict and use a placeholder until the user confirms the correct figure. Do not silently pick one. |
+| Retrieved content is out of date (e.g. an achievement rate from three years ago) | Use it but flag the vintage in the summary and recommend verification. Stale figures in a contract schedule are a liability. |
+| The response document becomes a contract schedule | Say so explicitly in the summary. Every claim becomes a contractual obligation, which raises the bar on placeholder discipline. |
+| User wants to iterate | Treat feedback as a revision instruction, re-apply retrieval rules, regenerate the .docx. |
+| User says "just write something, don't use placeholders" | Acknowledge the risk clearly, then proceed — but flag in the summary that the response contains unverified claims, and list them. |
+| Content involves personal data (learner case studies, named referees, staff CVs) | Anonymise case studies. Flag that referee and staff personal data needs consent and a lawful basis under UK GDPR before it goes to a buyer. |
+

@@ -1,77 +1,103 @@
 ---
-name: update-response-library
-description: >
-  Update the Tender Response Library with high-scoring content from a winning bid submission.
-  Use this skill whenever a user says they've won a bid, tender, or contract — even casually
-  ("we got it!", "great news — we won", "just heard back, we were successful"). Also trigger
-  when the user pastes or uploads evaluator feedback, a debrief, or scoring sheet alongside
-  a submitted response. The skill extracts sections the evaluators scored highly, formats them
-  as reusable library entries, and appends them to the master Tender Response Library markdown
-  file in the Bid Management Hub project. Trigger on: "update the library", "add this to the
-  library", "save this response", "log the winning content", "we won — update our boilerplate",
-  "store the high-scoring sections", or any time a bid result is confirmed as a win and drafted
-  content is present. Do not trigger for losses unless the user explicitly asks to log a
-  post-loss lesson. Do not hallucinate scores or outcomes — only save what the user has confirmed.
+name: "update-response-library"
+description: "Update Corndel's Tender Response Library with high-scoring content from a winning bid submission, and file the winning response in the Successful Tender Responses folder on SharePoint. Use this skill whenever a user says they've won a bid, tender, or contract — even casually (\"we got it!\", \"great news — we won\", \"just heard back, we were successful\"). Also trigger when the user pastes or uploads evaluator feedback, a debrief, or scoring sheet alongside a submitted response. Trigger on: \"update the library\", \"add this to the library\", \"save this response\", \"log the winning content\", \"we won — update our boilerplate\", \"store the high-scoring sections\", or any time a bid result is confirmed as a win and drafted content is present. Do not trigger for losses unless the user explicitly asks to log a post-loss lesson. Do not hallucinate scores or outcomes — only save what the user has confirmed."
 ---
 
 # Update Tender Response Library
 
 Closes the bid improvement loop: takes high-scoring content from a confirmed winning bid,
-structures it as a reusable library entry, and appends it to the master Tender Response
-Library markdown file in the Bid Management Hub Project.
+structures it as a reusable library entry, and adds it to Corndel's Tender Response Library on
+SharePoint. Also files the full winning response in the Successful Tender Responses folder so it
+becomes available as a style benchmark for future bids.
 
-**Core principle: only add content the user has confirmed is high-scoring. Never infer
-a section was good unless the user says so or evaluator feedback explicitly scores it well.**
+**Core principle: only add content the user has confirmed is high-scoring. Never infer a section
+was good unless the user says so or evaluator feedback explicitly scores it well. Never invent
+scores, evaluator comments or outcomes.**
+
+---
+
+## Canonical SharePoint locations
+
+Access both with the **Microsoft 365 connector** (`sharepoint_search`,
+`sharepoint_folder_search`, `read_resource`, `sharepoint_update_file`,
+`sharepoint_upload_file`).
+
+### 1. Tender Response Library — where reusable entries go
+
+**Link:**
+`https://corndel.sharepoint.com/:w:/r/Marketing%20and%20Sales/_layouts/15/Doc.aspx?sourcedoc=%7BA529D225-6194-4BFF-BCD0-D3531A86E836%7D&file=Tender%20Response%20Library.docx&nav=eyJjIjoxOTg4MDk4NzQ4fQ&action=default&mobileredirect=true`
+
+**Resolved path:**
+`Marketing and Sales > Shared Documents > 05. Tenders > 05. Tender Response Library > Tender Response Library.docx`
+
+Find it with `sharepoint_search(query="Tender Response Library", fileType="docx")` and take the
+result whose `webUrl` contains `05. Tenders/05. Tender Response Library/`.
+
+**Critical: verify you have the master before writing.** This title also returns stale snapshots
+inside individual bid folders (`NHS Tenders/...`, `Ministry of Defence/...`) and personal OneDrive
+copies under `corndel-my.sharepoint.com/personal/...`. **Writing to one of those silently loses
+the content.** Confirm the `05. Tender Response Library` path and the modified date before any
+write, and state which file you are writing to before you do it.
+
+The library is organised by topic, with a table of contents at the front. Known structure:
+- Common bid questions
+- Executive summary / company overview; Proposed solution; Awards
+- Curriculum content by standard — Leadership and Management, Data, AI
+- Added value and innovation; value-added services; use of technology
+
+New entries go **under the matching existing heading** where one exists, and only at the end as a
+new section where none fits. Match the document's existing heading levels and formatting.
+
+### 2. Successful tender responses — where the full winning bid gets filed
+
+**Link:**
+`https://corndel.sharepoint.com/Marketing%20and%20Sales/Shared%20Documents/Forms/AllItems.aspx?id=%2FMarketing%20and%20Sales%2FShared%20Documents%2F05%2E%20Tenders%2F11%2E%20Successful%20tender%20responses&viewid=b311671f%2D62cf%2D490c%2Dbf2c%2De30a3e389590`
+
+**Resolved path:**
+`Marketing and Sales > Shared Documents > 05. Tenders > 11. Successful tender responses`
+
+Find it with `sharepoint_folder_search(name="Successful tender responses")`. It contains a
+**`Markdown versions`** subfolder holding `Successful tender responses in markdown.zip` — the
+markdown copies are what `tender-first-draft` and `win-themes` retrieve from, so add one there
+too where you can.
+
+Everything in this folder is treated as a confirmed win by the other bid skills. Only file
+genuine wins here.
 
 ---
 
 ## Inputs required
 
-Collect all of the following before proceeding. If anything is missing, ask.
-
 | Input | How it's provided |
 |---|---|
-| **Winning submission content** | Uploaded .docx / .pdf, or pasted text from the bid |
-| **Evaluator feedback / score sheet** | Pasted text, uploaded file, or user description of which sections scored well |
-| **Bid metadata** | Client name, contract title, sector, approximate contract value, submission date — ask if not provided |
-| **Confirmed win signal** | User must have stated the bid was won (don't assume) |
+| **Winning submission content** | Uploaded .docx / .pdf, or pasted text |
+| **Evaluator feedback / score sheet** | Pasted text, uploaded file, or the user's description of which sections scored well |
+| **Bid metadata** | Client name, contract title, sector, approximate contract value, submission date |
+| **Confirmed win signal** | The user must have stated the bid was won — never assume |
 
 ---
 
 ## STEP 0 — Confirm the win and gather context
 
-Before extracting anything, confirm:
+1. **Win confirmed?** If ambiguous, ask:
+   > "Just to confirm — has this been formally awarded, or are you still waiting to hear?"
 
-1. **Win confirmed?** The user must have explicitly said they won. If it's ambiguous, ask:
-   > "Just to confirm — has this bid been formally awarded to you, or are you still waiting
-   > to hear?"
+2. **Collect metadata** in a single message if not already provided:
+   > "Congratulations. To log this properly, can you give me the client name, contract title,
+   > sector, approximate contract value (optional), and submission date?"
 
-2. **Collect bid metadata.** Ask in a single message if not already provided:
-   > "Brilliant news — congratulations! To log this properly, can you give me:
-   > - Client / buyer name
-   > - Contract title
-   > - Sector (e.g. education, health, government)
-   > - Approximate contract value (optional but useful)
-   > - Submission date"
-
-3. **Confirm evaluator feedback is available.** Ask:
-   > "Do you have any scoring or feedback from the evaluators — even a partial breakdown?
-   > This helps us know which sections are worth adding to the library. If not, just tell me
-   > which questions you feel were the strongest and I'll use that."
+3. **Ask about feedback:**
+   > "Do you have any scoring or feedback from the evaluators, even a partial breakdown? If not,
+   > just tell me which questions you felt were strongest and I'll use that."
 
 ---
 
 ## STEP 1 — Identify high-scoring sections
 
-### If evaluator feedback / scoring is provided:
+### If evaluator feedback is provided
 
-Parse the feedback to identify sections or questions that received:
-- A score of 4/5, 5/5, or equivalent "excellent" / "outstanding" ratings
-- Specific positive written comments (e.g. "strong evidence", "clear methodology",
-  "well-structured response")
-- Full marks or above-average scores relative to the marking scheme
-
-Build a **Scoring Summary** (shown in-chat):
+Identify sections that received top-band scores, "excellent"/"outstanding" ratings, or specific
+positive written comments. Build a **Scoring Summary** in chat:
 
 ```
 SCORING SUMMARY
@@ -81,39 +107,27 @@ Q3.1 Social Value        5/5         "Excellent depth of community engagement ev
 Q4.2 Methodology         4/5         "Clear and well-structured delivery plan"
 Q5 Team & Experience     5/5         —
 ────────────────────────────────────────────────
-Sections flagged for library: [list]
-Sections NOT flagged (lower scores / no data): [list]
+Flagged for library: [list]
+Not flagged (lower scores / no data): [list]
 ```
 
-Show this to the user and ask:
-> "Here's what scored well based on the feedback. I'll add these sections to the library.
-> Anything you'd like to add or remove from this list before I proceed?"
+Ask: **"Anything you'd like to add or remove before I proceed?"** Wait for confirmation.
 
-Wait for confirmation.
+### If no evaluator feedback
 
-### If no evaluator feedback — user identifies sections:
-
-Ask:
-> "Which questions or sections do you feel were particularly strong in this submission?
-> You can name them by question number, heading, or just describe them and I'll find the
-> right content."
-
-Use the user's selection as the confirmed list. Don't second-guess it.
+Ask which sections the user felt were strongest. Use their selection as the confirmed list and
+don't second-guess it — but label the entries as self-assessed.
 
 ---
 
 ## STEP 2 — Extract and structure the content
 
-For each confirmed high-scoring section:
-
 ### 2a. Extract the response text
 
-From the uploaded submission file or pasted content, locate the full text of the relevant
-section. If working from a .docx or .pdf, read the file and extract the relevant passage.
+Locate the full text of each relevant section from the submission file. Read the .docx or .pdf
+rather than working from memory.
 
 ### 2b. Prepare the library entry
-
-Format each section as a structured markdown entry:
 
 ```markdown
 ---
@@ -123,93 +137,82 @@ Format each section as a structured markdown entry:
 **Bid:** [Client Name] — [Contract Title]
 **Sector:** [Sector]
 **Date:** [Submission Date]
-**Score:** [Score if known, e.g. 5/5] | **Evaluator note:** [Quote if available, or "N/A"]
+**Score:** [Score if known, or "Self-assessed — no evaluator breakdown"]
+**Evaluator note:** [Verbatim quote if available, or "N/A"]
 **Contract value:** [Value or "Not disclosed"]
+**Word limit applied:** [If known — useful context for reuse]
 
 ### Response
 
-[Full text of the high-scoring response section, lightly cleaned:
- - Remove any client-specific names that shouldn't be reused verbatim → replace with [CLIENT]
- - Remove any dates that are now stale → replace with [DATE]
- - Keep all structure, phrasing, evidence patterns, and win theme language intact
+[Full text of the high-scoring section, lightly cleaned:
+ - Replace client-specific names that shouldn't be reused verbatim with [CLIENT]
+ - Replace stale dates with [DATE]
+ - Replace figures that will age (achievement rates, headcount, award years) with
+   [FIGURE: description — verify before reuse]
+ - Anonymise any named learner or individual
+ - Keep all structure, phrasing, evidence patterns and win theme language intact
  - Do NOT summarise or paraphrase — preserve the actual response text]
 
 ### Why it worked
 
-[2–3 bullet points explaining what made this section effective, inferred from evaluator
- comments or the strength of the response. These are prompts for future drafters, not
- marketing copy. Be specific: "Led with quantified social value impact before methodology"
- not "Strong response".]
+[2–3 specific bullets. These are prompts for future drafters, not marketing copy.
+ "Led with quantified social value impact before methodology" — not "Strong response".]
 
 ### Reuse guidance
 
-[1–2 sentences on when to reuse this: which question types, sectors, or buyer profiles
- this content suits best.]
+[1–2 sentences: which question types, sectors or buyer profiles this suits, and anything that
+ must be re-verified before reuse.]
 
 ---
 ```
 
 ### 2c. Assign a topic tag
 
-Each entry gets one primary topic tag from this list (add a new one if none fits):
+One primary tag per entry (add a new one only if none fits):
 
-`social-value` | `methodology` | `team-and-experience` | `quality-management` |
-`mobilisation` | `pricing` | `case-study` | `risk-management` | `innovation` |
-`contract-management` | `diversity-and-inclusion` | `environmental` | `safeguarding` |
-`stakeholder-engagement` | `technology-and-systems` | `other`
+`social-value` | `methodology` | `curriculum-content` | `curriculum-delivery` |
+`learner-support` | `team-and-experience` | `quality-management` | `mobilisation` |
+`pricing` | `case-study` | `risk-management` | `innovation` | `contract-management` |
+`diversity-and-inclusion` | `environmental` | `safeguarding` | `stakeholder-engagement` |
+`technology-and-systems` | `data-and-reporting` | `other`
 
 ---
 
-## STEP 3 — Access and update the library
-
-The Tender Response Library is a single master markdown file on SharePoint:
-
-**File:** `corndel-tender-response-library in markdown.md`
-**Location:** `Marketing and Sales > Shared Documents > 05. Tenders > 05. Tender Response Library > Tender Response Library in markdown`
-**Direct URL:** `https://corndel.sharepoint.com/:t:/r/Marketing%20and%20Sales/Shared%20Documents/05.%20Tenders/05.%20Tender%20Response%20Library/Tender%20Response%20Library%20in%20markdown/corndel-tender-response-library%20in%20markdown.md`
-
-Access this file using the **Microsoft 365 MCP connector**.
+## STEP 3 — Write to SharePoint
 
 ### 3a. Read the current library
 
-**Read the local snapshot first** to understand the existing structure before writing to SharePoint:
-`C:\Users\HarryHopla\AppData\Roaming\Claude\local-agent-mode-sessions\0333aa08-c819-4bf7-8a5d-32afd181c4e5\71d05db8-61cf-4403-99b0-e3aa11abd102\local_8c8808d0-1a35-4b97-a8aa-6d9baf2e52f3\outputs\tender-response-library-latest.md`
+Retrieve the master and read it before writing. Use it to:
+- Match the existing structure and formatting exactly
+- Identify the correct heading to file each entry under
+- Check for existing entries on the same topic
 
-This local copy is refreshed weekly and is faster to read than the live file. Use it to:
-- Understand the existing structure and match the formatting style exactly
-- Check for any existing entries on the same topic (flag duplicates to the user)
-- Find the correct insertion point — always append new entries at the **end** of the file
-
-**Important:** The local snapshot is read-only for reference. You must still write the new entry
-to the live SharePoint file (see Step 3b below) — never write to the local snapshot file.
-
-If the local file is not found, use the Microsoft 365 MCP to fetch the live SharePoint file directly.
+**State the file path you are about to write to, and confirm it is the master, before writing.**
 
 ### 3b. Check for duplicates
 
-Before writing, scan existing entries for:
-- Same bid / same client name → warn the user: "I can see there's already an entry from
-  this client. Do you want to add this as a new entry alongside it, or replace the old one?"
-- Same topic with a lower score → suggest replacing:
-  "There's an existing [social-value] entry scored 3/5. This new one scored 5/5 — shall I
-  replace it, or keep both?"
+- Same bid or client already present → *"There's already an entry from this client. Add alongside,
+  or replace?"*
+- Same topic with a lower score → *"There's an existing social-value entry scored 3/5. This one
+  scored 5/5 — replace it, or keep both?"*
 
-Wait for the user's decision on any duplicates before writing.
+Wait for the user's decision before writing.
 
-### 3c. Append the new entries
+### 3c. Update the library
 
-Construct the updated file content by appending each new library entry to the end of the
-existing markdown file. Preserve all existing content exactly — only add, never modify or
-delete existing entries unless the user has confirmed a replacement.
+Append or insert the new entries. Preserve all existing content exactly — only add, never modify
+or delete unless the user has confirmed a replacement. Write back with the connector.
 
-Use the Microsoft 365 MCP connector to write the updated content back to SharePoint,
-overwriting the file at the path above.
+### 3d. File the full winning response
+
+Upload the complete submission to
+`Marketing and Sales > Shared Documents > 05. Tenders > 11. Successful tender responses`, named
+`[Client] - [Contract Title] - [Month Year] - WON.docx`. Where practical, also add a markdown
+version to the `Markdown versions` subfolder so the retrieval skills can parse it quickly.
 
 ---
 
 ## STEP 4 — Confirm and summarise
-
-After the file has been updated, provide an in-chat summary:
 
 ```
 ✅ TENDER RESPONSE LIBRARY UPDATED
@@ -219,17 +222,18 @@ Sections added: [N]
 
   1. [Topic tag] — [Question / Section title] (Score: [X/Y])
   2. [Topic tag] — [Question / Section title] (Score: [X/Y])
-  ...
 
-Duplicates resolved: [None / description of any replaced entries]
-Library location: SharePoint — corndel-tender-response-library in markdown.md
+Duplicates resolved: [None / description]
+Library file written: [full SharePoint path — confirm it is the master]
+Full response filed to: 11. Successful tender responses
+Figures marked for re-verification: [N]
 
-These entries are now available for future drafters using the tender-first-draft skill.
+These are now available to tender-first-draft and win-themes.
 ```
 
 Then ask:
-> "Would you like to do a quick post-bid review — noting what you'd do differently next time?
-> I can log that as a lessons-learned note alongside the library entries."
+> "Want to do a quick post-bid review — what you'd do differently next time? I can log that as a
+> lessons-learned note alongside the entries."
 
 ---
 
@@ -237,10 +241,13 @@ Then ask:
 
 | Situation | Handling |
 |---|---|
-| User says "we won" but has no submission content | Ask them to upload or paste the response before proceeding — you need the actual text to extract |
-| No evaluator feedback at all | Use user's own assessment of strongest sections; note in the library entry that scores are self-assessed |
-| Submission was a framework / multi-lot bid | Ask which lots were won; only extract content from awarded lots |
-| User wants to add content from a loss ("this section was strong even though we lost") | Proceed, but label the entry clearly: `**Result:** Lost — section retained for quality of response` |
-| Microsoft 365 / SharePoint connector unavailable | Produce all library entries as a formatted markdown block in chat and ask the user to paste it manually into `corndel-tender-response-library in markdown.md` at the end of the file in SharePoint |
-| Library file not accessible | Check the user is authenticated to the Microsoft 365 MCP connector; the direct URL is `https://corndel.sharepoint.com/:t:/r/Marketing%20and%20Sales/Shared%20Documents/05.%20Tenders/05.%20Tender%20Response%20Library/Tender%20Response%20Library%20in%20markdown/corndel-tender-response-library%20in%20markdown.md` |
-| Very large submission (many questions) | Process confirmed high-scoring sections only — don't bulk-import everything even if the user says "just add it all"; gently push back and confirm the list |
+| User says "we won" but has no submission content | Ask them to upload or paste the response. You need the actual text. |
+| No evaluator feedback at all | Use the user's own assessment; label entries as self-assessed in the metadata. |
+| Framework or multi-lot bid | Ask which lots were won; only extract from awarded lots. |
+| User wants to add content from a loss | Proceed, but label clearly: `**Result:** Lost — section retained for quality of response`, and do **not** file it in `11. Successful tender responses`. |
+| Search returns several copies of the library | Do not write until you have confirmed the `05. Tender Response Library` master. Writing to a per-bid snapshot or a personal OneDrive copy loses the content silently. |
+| Microsoft 365 connector unavailable | Produce all entries as a formatted markdown block in chat and ask the user to paste them into the master manually. Give the exact heading each entry belongs under. |
+| Write to SharePoint fails | Say so plainly, output the entries in chat so nothing is lost, and tell the user what to paste where. Never report success you have not verified. |
+| Content contains personal data | Anonymise learner case studies before saving. Named client referees, staff CVs and individual contact details should not be stored in reusable boilerplate — flag this and check the Corndel GDPR and Data Security policy. |
+| Content contains figures that will age | Replace with `[FIGURE: description — verify before reuse]`. Stale achievement rates recycled into a future bid become false contractual claims. |
+
