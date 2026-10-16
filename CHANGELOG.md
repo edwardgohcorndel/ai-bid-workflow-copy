@@ -2,6 +2,21 @@
 
 All notable changes to the Corndel bid skills are logged here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions correspond to `plugin.json`.
 
+## [Unreleased]
+### Added
+- `personal/bid-repo-pr` — commits changes to this repo on a branch and opens a pull
+  request. Treats sandbox git as read-only, runs a credentials and client-content safety
+  scan before anything is committed, and hands the git commands over as one PowerShell block.
+
+### Changed
+- `personal/about-harry` — added working rules for running bids as a solo function:
+  a `_STATE.md` per live bid (read first, update last), decisions logged when made,
+  deadline reminders as scheduled tasks, one next action rather than a plan, parking
+  side-issues, timeboxed bid/no-bid triage, and matching work to stated capacity.
+  Strengthened the critic stance and added a "show your work" section (quote before
+  analysing, cite every claim, permission to say "I don't know"). Folded the old
+  never-invent-facts rule into that section.
+
 ## [1.1.0] - 2026-08-12
 ### Added
 - `corndel-bid-content-sources` — single source of truth for where Corndel's bid
