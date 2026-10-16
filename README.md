@@ -22,7 +22,8 @@ corndel-bid-skills/
 │           ├── rfp-scorer/
 │           └── ... (see full index below)
 ├── personal/                      # not part of the plugin - version-controlled, not distributed
-│   └── about-harry/
+│   ├── about-harry/
+│   └── bid-repo-pr/
 ├── CHANGELOG.md
 └── README.md
 ```
